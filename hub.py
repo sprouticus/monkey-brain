@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Monkey Brain helper.
+
+Runs on the Mac where you use Claude Code. It:
+  - serves the pages in this folder (Code Amp and Code Arcade)
+  - receives Claude Code hook events at       POST /hook
+  - receives Claude Code status line data      POST /statusline
+  - shares session totals and usage limits     GET  /api/state
+  - streams recent activity to the pages       GET  /api/pulse?since=N
+
+Only uses Python's built-in modules. Start it with:  python3 hub.py
+Add --local-only (or set MONKEYBRAIN_LOCAL_ONLY=1) so only this Mac can open the pages.
+"""
+import json, os, sys, threading, time
+from collections import deque
+from urllib.parse import urlparse, parse_qs
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+
+PORT = int(os.environ.get("MONKEYBRAIN_PORT", "8787"))
+LOCAL_ONLY = "--local-only" in sys.argv or os.environ.get("MONKEYBRAIN_LOCAL_ONLY") == "1"
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE_FILE = os.path.join(HERE, "monkeybrain-state.json")
+ENDED_KEEP = 60 * 60       # show ended sessions for an hour
+lock = threading.Lock()
+
+
+def load_state():
+    try:
+        with open(STATE_FILE) as f:
+            s = json.load(f)
+    except Exception:
+        s = {}
+    s.setdefault("sessions", {})
+    s.setdefault("limits", {})
+    s.pop("spans", None)
+    return s
+
+
+state = load_state()
+dirty = False
+
+# Short in-memory log of what Claude Code is doing, for the pages.
+BOOT = time.time()
+events = deque(maxlen=400)
+event_seq = 0
+
+
+def tool_kind(name):
+    if name == "Bash":
+        return "bash"
+    if name in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
+        return "edit"
+    if name == "Read":
+        return "read"
+    if name in ("Grep", "Glob", "LS"):
+        return "search"
+    if name in ("WebFetch", "WebSearch"):
+        return "web"
+    if name in ("Task", "Agent"):
+        return "agent"
+    if name and name.startswith("mcp__"):
+        return "mcp"
+    return "tool"
+
+
+def push_event(project, kind, label):
+    global event_seq
+    event_seq += 1
+    events.append({"id": event_seq, "t": time.time(), "project": project,
+                   "kind": kind, "label": short(label, 80)})
+
+
+def save_loop():
+    global dirty
+    while True:
+        time.sleep(5)
+        with lock:
+            if not dirty:
+                continue
+            data = json.dumps(state)
+            dirty = False
+        tmp = STATE_FILE + ".tmp"
+        with open(tmp, "w") as f:
+            f.write(data)
+        os.replace(tmp, STATE_FILE)
+
+
+def short(text, n=70):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def describe_tool(name, inp):
+    inp = inp or {}
+    base = lambda p: os.path.basename(str(p or "")) or "a file"
+    if name == "Bash":
+        return "Running " + short(inp.get("command", "a command"), 60)
+    if name in ("Edit", "MultiEdit", "Write", "NotebookEdit"):
+        return "Editing " + base(inp.get("file_path") or inp.get("notebook_path"))
+    if name == "Read":
+        return "Reading " + base(inp.get("file_path"))
+    if name in ("Grep", "Glob", "LS"):
+        return "Searching the code"
+    if name in ("WebFetch", "WebSearch"):
+        return "Looking things up online"
+    if name in ("Task", "Agent"):
+        return "Handing work to a helper agent"
+    if name and name.startswith("mcp__"):
+        parts = name.split("__")
+        return "Using " + (parts[1] if len(parts) > 1 else "a connector")
+    return "Using " + (name or "a tool")
+
+
+def session_for(payload, now):
+    sid = payload.get("session_id") or "unknown"
+    cwd = payload.get("cwd") or (payload.get("workspace") or {}).get("current_dir") or ""
+    s = state["sessions"].setdefault(sid, {
+        "id": sid, "project": os.path.basename(cwd.rstrip("/")) or "unknown",
+        "state": "idle", "activity": "Ready", "started": now, "subagents": 0,
+    })
+    if cwd:
+        s["project"] = os.path.basename(cwd.rstrip("/")) or s["project"]
+    s["updated"] = now
+    return s
+
+
+def handle_hook(p):
+    now = time.time()
+    ev = p.get("hook_event_name", "")
+    s = session_for(p, now)
+    if ev == "SessionStart":
+        s.update(state="idle", activity="Ready")
+        m = p.get("model")
+        if isinstance(m, dict):
+            s["model"] = m.get("display_name") or m.get("id")
+        elif m:
+            s["model"] = m
+    elif ev == "UserPromptSubmit":
+        s.update(state="working", activity="Thinking…")
+    elif ev == "PreToolUse":
+        s.update(state="working", activity=describe_tool(p.get("tool_name"), p.get("tool_input")))
+    elif ev in ("PostToolUse", "PostToolBatch"):
+        if s.get("state") == "waiting":
+            s["state"] = "working"
+    elif ev == "PostToolUseFailure":
+        s.update(state="working", activity="Retrying after a failed step")
+    elif ev == "PermissionRequest":
+        s.update(state="waiting", activity="Needs your OK: " + describe_tool(p.get("tool_name"), p.get("tool_input")))
+    elif ev == "Notification":
+        msg = p.get("message") or "Waiting for you"
+        s.update(state="waiting", activity=short(msg))
+    elif ev == "Stop":
+        s.update(state="done", activity="Finished. Your turn.")
+        s["subagents"] = 0
+    elif ev == "StopFailure":
+        s.update(state="error", activity="Stopped on an error")
+    elif ev == "SubagentStart":
+        s["subagents"] = s.get("subagents", 0) + 1
+    elif ev == "SubagentStop":
+        s["subagents"] = max(0, s.get("subagents", 0) - 1)
+    elif ev == "SessionEnd":
+        s.update(state="ended", activity="Session closed", ended=now)
+    # feed the pages
+    proj = s["project"]
+    if ev == "PreToolUse":
+        push_event(proj, tool_kind(p.get("tool_name")), s["activity"])
+    elif ev == "UserPromptSubmit":
+        push_event(proj, "prompt", "New prompt")
+    elif ev in ("PermissionRequest", "Notification"):
+        push_event(proj, "wait", s["activity"])
+    elif ev == "Stop":
+        push_event(proj, "stop", "Finished")
+    elif ev == "StopFailure":
+        push_event(proj, "error", "Stopped on an error")
+    elif ev == "SubagentStart":
+        push_event(proj, "agent", "Helper agent started")
+    elif ev == "SubagentStop":
+        push_event(proj, "agentdone", "Helper agent finished")
+    elif ev == "SessionStart":
+        push_event(proj, "start", "Session started")
+    elif ev == "SessionEnd":
+        push_event(proj, "end", "Session closed")
+
+
+def pulse(since):
+    now = time.time()
+    new = [e for e in events if e["id"] > since][-100:]
+    sess = []
+    for s in state["sessions"].values():
+        if s.get("state") == "ended" and now - s.get("ended", now) > 120:
+            continue
+        if now - s.get("updated", now) > 12 * 3600:
+            continue
+        sess.append({"project": s.get("name") or s.get("project"), "state": s.get("state"),
+                     "subagents": s.get("subagents", 0), "updated": s.get("updated")})
+    return {"now": now, "boot": BOOT, "last_id": event_seq, "events": new, "sessions": sess}
+
+
+def handle_status(p):
+    now = time.time()
+    s = session_for(p, now)
+    cost = p.get("cost") or {}
+    ctx = p.get("context_window") or {}
+    model = p.get("model") or {}
+    s["cost"] = cost.get("total_cost_usd")
+    s["lines_added"] = cost.get("total_lines_added")
+    s["lines_removed"] = cost.get("total_lines_removed")
+    s["duration_ms"] = cost.get("total_duration_ms")
+    s["ctx_pct"] = ctx.get("used_percentage")
+    if model:
+        s["model"] = model.get("display_name") or model.get("id") or s.get("model")
+    pr = p.get("pr") or {}
+    if pr.get("number"):
+        s["pr"] = pr.get("number")
+    if p.get("session_name"):
+        s["name"] = p["session_name"]
+    rl = p.get("rate_limits")
+    if isinstance(rl, dict):
+        for key in ("five_hour", "seven_day"):
+            v = rl.get(key)
+            if isinstance(v, dict) and v.get("used_percentage") is not None:
+                state["limits"][key] = {"pct": v.get("used_percentage"),
+                                        "resets_at": v.get("resets_at"), "seen": now}
+    # one-line text for Claude Code's own status bar
+    bits = [s.get("model") or "Claude"]
+    if s.get("ctx_pct") is not None:
+        bits.append("context %d%%" % round(s["ctx_pct"]))
+    if s.get("cost") is not None:
+        bits.append("$%.2f" % s["cost"])
+    fh = state["limits"].get("five_hour")
+    if fh:
+        bits.append("5h %d%%" % round(fh["pct"]))
+    return " · ".join(bits)
+
+
+def public_state():
+    now = time.time()
+    out = []
+    for sid, s in list(state["sessions"].items()):
+        if s.get("state") == "ended" and now - s.get("ended", now) > ENDED_KEEP:
+            del state["sessions"][sid]
+            continue
+        if now - s.get("updated", now) > 24 * 3600:
+            del state["sessions"][sid]
+            continue
+        out.append(s)
+    return {"now": now, "sessions": out, "limits": state["limits"]}
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=HERE, **k)
+
+    def log_message(self, *a):
+        pass  # stay quiet
+
+    def end_headers(self):
+        # Make browsers check for a newer copy of each page every time, so an
+        # update (or a page cached from an older setup on the same port) never sticks.
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def _json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.startswith("/api/state"):
+            with lock:
+                self._json(200, public_state())
+            return
+        if self.path.startswith("/api/pulse"):
+            try:
+                since = int(parse_qs(urlparse(self.path).query).get("since", ["0"])[0])
+            except ValueError:
+                since = 0
+            with lock:
+                self._json(200, pulse(since))
+            return
+        if urlparse(self.path).path.endswith((".json", ".py", ".sh", ".tmp", ".log", ".md")):
+            self.send_error(404)
+            return
+        if self.path in ("/", ""):
+            self.path = "/index.html"
+        super().do_GET()
+
+    def do_POST(self):
+        global dirty
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            payload = json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            payload = {}
+        if self.path.startswith("/hook"):
+            with lock:
+                handle_hook(payload)
+                dirty = True
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif self.path.startswith("/statusline"):
+            with lock:
+                line = handle_status(payload)
+                dirty = True
+            body = line.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_error(404)
+
+
+if __name__ == "__main__":
+    threading.Thread(target=save_loop, daemon=True).start()
+    host = "127.0.0.1" if LOCAL_ONLY else "0.0.0.0"
+    print("Monkey Brain helper running on port %d (%s)" % (PORT, "this Mac only" if LOCAL_ONLY else "your home network"))
+    ThreadingHTTPServer((host, PORT), Handler).serve_forever()

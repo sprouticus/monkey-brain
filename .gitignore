@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Created by the helper while it runs
+monkeybrain-state.json
+*.tmp
+hub-errors.log
+__pycache__/
+
+# Private working notes (kept locally, not published)
+notes/
+
+# Screenshots the desktop app saves here
+Claude outputs/

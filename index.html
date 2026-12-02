@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1f17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monkey Brain">
+<title>Monkey Brain</title>
+<style>
+:root{--bg:#0d1f15;--panel:#12281b;--line:#2c5a3a;--leaf:#5fb86a;--banana:#ffd84a;--text:#e9f3e4;--dim:#9cc7a4;--faint:#5f7f68}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%;background:var(--bg);color:var(--text);font-family:"Courier New",ui-monospace,monospace}
+body{display:flex;flex-direction:column;align-items:center;min-height:100vh}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.hero{position:relative;width:100%;overflow:hidden;background:#0a1f17}
+#jungle{display:block;image-rendering:pixelated;image-rendering:crisp-edges;cursor:pointer}
+
+.sub{margin:18px 20px 0;font-size:13px;font-weight:700;letter-spacing:.25em;color:var(--dim);text-align:center;text-transform:uppercase;line-height:1.7}
+
+.cards{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;width:100%;max-width:1000px;padding:0 20px;margin-top:22px}
+a.card{flex:1 1 300px;max-width:460px;display:block;text-decoration:none;color:var(--text);background:var(--panel);
+  border:4px solid var(--line);box-shadow:8px 8px 0 #050d08;transition:transform .08s steps(2),box-shadow .08s steps(2)}
+a.card:hover,a.card:focus{border-color:var(--banana);transform:translate(-3px,-3px);box-shadow:11px 11px 0 #050d08;outline:none}
+a.card:active{transform:translate(4px,4px);box-shadow:4px 4px 0 #050d08}
+a.card img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#000;border-bottom:4px solid var(--line)}
+a.card:hover img,a.card:focus img{border-bottom-color:var(--banana)}
+a.card div{padding:14px 16px 16px}
+a.card b{display:flex;align-items:center;gap:12px;font-size:20px;letter-spacing:.18em}
+a.card b:before{content:"";width:10px;height:10px;background:var(--leaf);transform:rotate(45deg);flex:none}
+a.card:hover b:before,a.card:focus b:before{background:var(--banana)}
+
+.note{margin:34px 20px 30px;font-size:11px;letter-spacing:.12em;color:var(--faint);text-align:center;max-width:640px;line-height:1.7}
+
+@media (max-width:600px){
+  .sub{font-size:11px;letter-spacing:.18em}
+  a.card b{font-size:17px}
+}
+</style>
+</head>
+<body>
+  <h1 class="vh">Monkey Brain</h1>
+  <div class="hero" id="hero">
+    <canvas id="jungle" role="img" aria-label="A pixel-art jungle. A monkey plays bongos under a wooden sign that says Monkey Brain."></canvas>
+  </div>
+  <p class="sub">Keep your primate brain entertained while Claude writes your code</p>
+
+  <div class="cards">
+    <a class="card" href="amp.html" data-side="-1"><img src="docs/amp-bars.jpg" alt="Code Amp in bars mode"><div><b>CODE AMP</b></div></a>
+    <a class="card" href="arcade.html" data-side="1"><img src="docs/arcade-menu.jpg" alt="Code Arcade game menu"><div><b>CODE ARCADE</b></div></a>
+  </div>
+
+  <p class="note">Without the helper running, both open in practice mode with made-up activity.<br>Fan project. Not made by or affiliated with Anthropic.</p>
+
+<script>
+// ================= Setup: everything is drawn on a coarse pixel grid =================
+var GH = 74;                  // grid rows (fixed); grid columns depend on screen width
+var GW = 200, CPX = 4, S = 4; // GW = columns, CPX = CSS px per grid pixel, S = device px per grid pixel
+var hero = document.getElementById('hero'), cv = document.getElementById('jungle'), ctx = cv.getContext('2d');
+var bg = document.createElement('canvas'), bctx = bg.getContext('2d');
+var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var groundY = GH - 8;
+
+function rect(c, x, y, w, h, col){ c.fillStyle = col; c.fillRect(x * S, y * S, w * S, h * S); }
+function dot(c, x, y, col){ c.fillStyle = col; c.fillRect(Math.round(x) * S, Math.round(y) * S, S, S); }
+
+var seed = 7;
+function rnd(){ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+
+// ================= Title sign =================
+var FONT = {
+  M:["10001","11011","10101","10101","10001","10001","10001"],
+  O:["01110","10001","10001","10001","10001","10001","01110"],
+  N:["10001","11001","10101","10011","10001","10001","10001"],
+  K:["10001","10010","10100","11000","10100","10010","10001"],
+  E:["11111","10000","10000","11110","10000","10000","11111"],
+  Y:["10001","10001","01010","00100","00100","00100","00100"],
+  B:["11110","10001","10001","11110","10001","10001","11110"],
+  R:["11110","10001","10001","11110","10100","10010","10001"],
+  A:["01110","10001","10001","11111","10001","10001","10001"],
+  I:["11111","00100","00100","00100","00100","00100","11111"]
+};
+var TITLE = "MONKEY BRAIN";
+function titleWidth(){ var w = 0; for (var i = 0; i < TITLE.length; i++) w += (TITLE.charAt(i) === " " ? 3 : 5) + (i ? 1 : 0); return w; }
+var sign = { w: 0, h: 15, x: 0, y: 6 };
+
+function drawLeafyRope(c, x, y0, y1){
+  for (var y = y0; y < y1; y++) {
+    dot(c, x, y, '#2d6b3a');
+    if (y % 5 === 2) { dot(c, x - 1, y, '#3f8f4a'); dot(c, x - 2, y - 1, '#3f8f4a'); }
+    if (y % 5 === 4) { dot(c, x + 1, y, '#4ea35a'); dot(c, x + 2, y - 1, '#4ea35a'); }
+  }
+}
+function drawSign(c){
+  var tw = titleWidth();
+  sign.w = tw + 10; sign.x = Math.floor((GW - sign.w) / 2);
+  var x = sign.x, y = sign.y, w = sign.w, h = sign.h, i, j;
+  drawLeafyRope(c, x + 5, 0, y + 1);
+  drawLeafyRope(c, x + w - 6, 0, y + 1);
+  // plank
+  rect(c, x, y, w, h, '#2a1808');
+  rect(c, x + 1, y + 1, w - 2, h - 2, '#8a5a2b');
+  rect(c, x + 1, y + 1, w - 2, 1, '#a46e38');
+  rect(c, x + 1, y + h - 2, w - 2, 1, '#6e4520');
+  // wood grain
+  for (i = 0; i < 10; i++) {
+    var gy = y + 3 + Math.floor(rnd() * (h - 6)), gx = x + 2 + Math.floor(rnd() * (w - 14)), gl = 4 + Math.floor(rnd() * 9);
+    rect(c, gx, gy, gl, 1, '#74481f');
+  }
+  // nails
+  dot(c, x + 5, y + 2, '#d8c79a'); dot(c, x + w - 6, y + 2, '#d8c79a');
+  // letters, with a carved shadow
+  var lx = x + 5, ly = y + 4;
+  for (i = 0; i < TITLE.length; i++) {
+    var ch = TITLE.charAt(i);
+    if (ch === " ") { lx += 4; continue; }
+    var g = FONT[ch];
+    for (var r = 0; r < 7; r++) for (j = 0; j < 5; j++) if (g[r].charAt(j) === "1") {
+      dot(c, lx + j + 1, ly + r + 1, '#3d220c');
+    }
+    for (r = 0; r < 7; r++) for (j = 0; j < 5; j++) if (g[r].charAt(j) === "1") {
+      dot(c, lx + j, ly + r, r < 2 ? '#fff0b0' : '#ffd84a');
+    }
+    lx += 6;
+  }
+  // a few leaves draped over the corners
+  leaf(c, x + 1, y + 1, -2.5, 7, 2.2, '#2f7a45', '#24613a', '#5fb86a');
+  leaf(c, x + 2, y + 1, 1.9, 6, 2, '#3f9a55', '#2f7a45', '#6cc777');
+  leaf(c, x + w - 2, y + 1, -0.6, 7, 2.2, '#2f7a45', '#24613a', '#5fb86a');
+  leaf(c, x + w - 3, y + 1, 1.2, 6, 2, '#3f9a55', '#2f7a45', '#6cc777');
+}
+
+// ================= Leaves and background =================
+function leaf(c, bx, by, ang, L, W, col, shade, rib){
+  var ca = Math.cos(ang), sa = Math.sin(ang), steps = Math.ceil(L * 2), i, t;
+  for (i = 0; i <= steps; i++) {
+    var s = i / steps, cx = bx + ca * s * L, cy = by + sa * s * L;
+    var w = Math.sin(Math.PI * Math.pow(s, 0.75)) * W;
+    for (t = -w; t <= w; t += 0.5) dot(c, cx - sa * t, cy + ca * t, t < 0 ? shade : col);
+  }
+  for (i = 0; i <= steps * 0.85; i++) { var s2 = i / steps; dot(c, bx + ca * s2 * L, by + sa * s2 * L, rib); }
+}
+function flower(c, x, y, petal){
+  dot(c, x, y - 1, petal); dot(c, x - 1, y, petal); dot(c, x + 1, y, petal); dot(c, x, y + 1, petal); dot(c, x, y, '#ffe27a');
+}
+
+var vines = [], flies = [];
+function buildBackground(){
+  seed = 7;
+  bg.width = cv.width; bg.height = cv.height;
+  var c = bctx, x, i;
+  // sky bands (flat steps)
+  var bands = ['#081a13', '#0a1f17', '#0c241a', '#0e291d', '#102f20'];
+  for (i = 0; i < bands.length; i++) rect(c, 0, Math.floor(i * groundY / bands.length), GW, Math.ceil(groundY / bands.length) + 1, bands[i]);
+  // far treeline, then nearer one
+  for (x = 0; x < GW; x++) {
+    var h1 = 40 + 6 * Math.sin(x * 0.07) + 4 * Math.sin(x * 0.19 + 1) + 2 * Math.sin(x * 0.53);
+    rect(c, x, groundY - Math.round(h1), 1, Math.round(h1), '#0f3022');
+  }
+  for (x = 0; x < GW; x++) {
+    var h2 = 22 + 5 * Math.sin(x * 0.11 + 2) + 3 * Math.sin(x * 0.29) + 2 * Math.sin(x * 0.71 + 3);
+    rect(c, x, groundY - Math.round(h2), 1, Math.round(h2), '#143b28');
+  }
+  // tree trunks in the middle distance
+  for (i = 0; i < GW / 45; i++) {
+    var tx = Math.floor(rnd() * GW);
+    if (Math.abs(tx - GW / 2) < 22) continue;
+    rect(c, tx, 0, 3, groundY, '#122e20'); rect(c, tx, 0, 1, groundY, '#173a28');
+  }
+  // canopy along the top: blobs and hanging leaves
+  for (x = -6; x < GW + 6; x += 7) {
+    var r = 5 + Math.floor(rnd() * 6), cy = Math.floor(rnd() * 3) - 2;
+    for (var yy = -r; yy <= r; yy++) for (var xx = -r; xx <= r; xx++)
+      if (xx * xx + yy * yy <= r * r) dot(c, x + xx, cy + yy, (yy < -r / 3) ? '#123d27' : '#164a2e');
+  }
+  for (x = 2; x < GW; x += 9 + Math.floor(rnd() * 6)) {
+    leaf(c, x, 2 + Math.floor(rnd() * 3), Math.PI / 2 + (rnd() - 0.5) * 1.2, 9 + rnd() * 9, 2.5 + rnd() * 1.5, '#1d5a37', '#164a2e', '#2f7a45');
+  }
+  // ground
+  rect(c, 0, groundY, GW, GH - groundY, '#3a2716');
+  rect(c, 0, groundY, GW, 1, '#2f7a45');
+  rect(c, 0, groundY + 1, GW, 1, '#4a331c');
+  rect(c, 0, GH - 1, GW, 1, '#1d130a');
+  for (x = 0; x < GW; x += 2 + Math.floor(rnd() * 3)) { dot(c, x, groundY - 1, '#3f9a55'); if (rnd() < 0.4) dot(c, x + 1, groundY - 2, '#5fb86a'); }
+  for (i = 0; i < GW / 6; i++) dot(c, Math.floor(rnd() * GW), groundY + 3 + Math.floor(rnd() * 4), '#4a331c');
+  // big foreground ferns in both corners, with flowers
+  var big = GW < 160 ? 0.7 : 1;
+  for (i = 0; i < 6; i++) {
+    leaf(c, -3, groundY + 1, -0.25 - i * 0.22, (30 - i * 2) * big, 5 * big, i % 2 ? '#2f7a45' : '#3f9a55', '#24613a', '#6cc777');
+    leaf(c, GW + 2, groundY + 1, Math.PI + 0.25 + i * 0.22, (30 - i * 2) * big, 5 * big, i % 2 ? '#2f7a45' : '#3f9a55', '#24613a', '#6cc777');
+  }
+  flower(c, 10, groundY - 14, '#ff7aa8'); flower(c, 18, groundY - 6, '#ff9a3c'); flower(c, 5, groundY - 24, '#ff7aa8');
+  flower(c, GW - 11, groundY - 12, '#ff9a3c'); flower(c, GW - 19, groundY - 5, '#ff7aa8'); flower(c, GW - 7, groundY - 22, '#ff9a3c');
+  drawSign(c);
+
+  // vines and fireflies (animated, so just positions here)
+  vines = [];
+  for (x = 4; x < GW - 2; x += 10 + Math.floor(rnd() * 14)) {
+    if (x > sign.x - 4 && x < sign.x + sign.w + 4) continue;
+    if (Math.abs(x - GW / 2) < 20) continue;
+    vines.push({ x: x, len: 14 + Math.floor(rnd() * 30), ph: rnd() * 6 });
+  }
+  flies = [];
+  for (i = 0; i < Math.round(GW / 14); i++) flies.push({ x: rnd() * GW, y: 25 + rnd() * (groundY - 35), ph: rnd() * 6, sp: 0.3 + rnd() * 0.5 });
+}
+
+// ================= The monkey and his bongos =================
+var PAL = { K:"#1a0f08", B:"#8b5a2b", F:"#e8b98a", f:"#c99466", W:"#ffffff", P:"#d9606a",
+            S:"#efdcb2", w:"#a0522d", d:"#6b3416", s:"#fff6dc" };
+var HEAD = [
+  "...........K",
+  "........KKKK",
+  "......KKBBBB",
+  ".....KBBBBBB",
+  "....KBBBBBBB",
+  "....KBBBBBBB",
+  ".KKKKBBFFFFB",
+  "KBffKBFWWFFF",
+  "KBffKBFWWFFF",
+  "KBffKBFFFFFF",
+  ".KBBKBFFFFfF",
+  "..KKKBFFFFFF",
+  "...KBBFKFFFF",
+  "...KBBFFKPPP",
+  "....KBFFFKKK",
+  "....KBBFFFFF",
+  ".....KBBBFFF",
+  "......KKKKKK",
+  ".....KBBBBBB",
+  "....KBBBBFFF",
+  "...KBBBBFFFF",
+  "...KBBBFFFFF",
+  "...KBBBFFFFF",
+  "...KBBBFFFFF"
+];
+var DRUM = [
+  "..KKKKKKKKK..",
+  ".KSSSSSSSSSK.",
+  "KSSSSSSSSSSSK",
+  ".KKKKKKKKKKK.",
+  ".KwwwwwwwwwK.",
+  ".KdddddddddK.",
+  ".KwwwwwwwwwK.",
+  "..KwwwwwwwK..",
+  "..KwwwwwwwK..",
+  "..KdddddddK..",
+  "..KwwwwwwwK..",
+  "...KKKKKKK..."
+];
+var MON = [];
+(function(){ for (var i = 0; i < HEAD.length; i++) MON.push(HEAD[i] + HEAD[i].split("").reverse().join("")); })();
+
+var ox = 0, oy = 0;
+var STEP = 220, PATTERN = "L.R.L.RRL.R.LLR.";
+var lastHit = { L: -999, R: -999 }, lastAny = -999, stepIdx = -1, flurryUntil = 0, flurryStep = -1;
+var look = 0, lookTarget = 0, blinkUntil = 0, nextBlink = 1500, nextLook = 0, ookUntil = 0;
+var notes = [], marks = [];
+
+function hit(side, t){
+  lastHit[side] = t; lastAny = t;
+  marks.push({ side: side, t0: t });
+  if (Math.random() < 0.18) notes.push({ x: side === 'L' ? ox - 2 : ox + 22, y: oy + 18, t0: t, ph: Math.random() * 6,
+    col: ['#ffd84a', '#7fd88a', '#ff7aa8'][Math.floor(Math.random() * 3)] });
+}
+function updateDrums(t){
+  if (reduce) return;
+  if (t < flurryUntil) {
+    var fs = Math.floor(t / 90);
+    if (fs !== flurryStep) { flurryStep = fs; hit(fs % 2 ? 'L' : 'R', t); }
+    return;
+  }
+  var s = Math.floor(t / STEP);
+  if (s !== stepIdx) { stepIdx = s; var p = PATTERN.charAt(s % PATTERN.length); if (p !== '.') hit(p, t); }
+}
+function handPos(side, t){
+  var since = t - lastHit[side];
+  var nextStep = Math.floor(t / STEP) + 1, nextT = nextStep * STEP;
+  var upcoming = t >= flurryUntil && PATTERN.charAt(nextStep % PATTERN.length) === side && nextT - t < 110;
+  var p;
+  if (since < 100) p = [4, 23];       // on the drum
+  else if (upcoming) p = [2, 17];     // wind-up
+  else p = [3, 20];                   // resting just above
+  return side === 'L' ? p : [20 - p[0], p[1]];
+}
+function arm(sx, sy, hx, hy){
+  var dx = hx - sx, dy = hy - sy, n = Math.max(Math.abs(dx), Math.abs(dy), 1), i, x, y;
+  for (i = 0; i <= n; i++) { x = Math.round(sx + dx * i / n); y = Math.round(sy + dy * i / n); rect(ctx, ox + x - 1, oy + y - 1, 4, 4, PAL.K); }
+  rect(ctx, ox + hx - 1, oy + hy - 1, 5, 4, PAL.K);
+  for (i = 0; i <= n; i++) { x = Math.round(sx + dx * i / n); y = Math.round(sy + dy * i / n); rect(ctx, ox + x, oy + y, 2, 2, PAL.B); }
+  rect(ctx, ox + hx, oy + hy, 3, 2, PAL.F);
+}
+function drawDrum(x0, y0, flash){
+  for (var r = 0; r < DRUM.length; r++) for (var c = 0; c < DRUM[r].length; c++) {
+    var ch = DRUM[r].charAt(c); if (ch === '.') continue;
+    if (flash && ch === 'S') ch = 's';
+    dot(ctx, x0 + c, y0 + r, PAL[ch]);
+  }
+}
+var OOK = ["111.111.1.1.1", "1.1.1.1.11..1", "1.1.1.1.1...1", "1.1.1.1.11...", "111.111.1.1.1"];
+var NOTE = ["..KK", "..K.", "..K.", "KKK.", "KKK."];
+
+function drawMonkey(t){
+  var headDy = (!reduce && t - lastAny < 110) ? 1 : 0;
+  var blinking = t < blinkUntil, x, y, r, q;
+  for (y = 0; y < MON.length; y++) {
+    var dy = y < 18 ? headDy : 0, row = MON[y];
+    for (x = 0; x < row.length; x++) {
+      var ch = row.charAt(x); if (ch === '.') continue;
+      if (blinking && ch === 'W') ch = (y === 8 ? 'K' : 'F');
+      dot(ctx, ox + x, oy + y + dy, PAL[ch]);
+    }
+  }
+  if (!blinking) {
+    var lx = 8, rx = 15;
+    if (look < 0) { lx = 7; rx = 15; } else if (look > 0) { lx = 8; rx = 16; }
+    dot(ctx, ox + lx, oy + 8 + headDy, PAL.K); dot(ctx, ox + rx, oy + 8 + headDy, PAL.K);
+  }
+  // bongos: two drums joined by a bar
+  rect(ctx, ox + 10, oy + 27, 5, 2, PAL.K); rect(ctx, ox + 10, oy + 27, 5, 1, PAL.d);
+  drawDrum(ox - 2, oy + 23, t - lastHit.L < 90);
+  drawDrum(ox + 13, oy + 23, t - lastHit.R < 90);
+  // arms
+  var hl = handPos('L', t), hr = handPos('R', t);
+  arm(5, 19, hl[0], hl[1]);
+  arm(17, 19, hr[0], hr[1]);
+  // little impact marks next to the struck drum
+  for (var i = marks.length - 1; i >= 0; i--) {
+    var m = marks[i], age = t - marks[i].t0;
+    if (age > 150 || age < 0) { marks.splice(i, 1); continue; }
+    var col = '#ffe08a', sx = m.side === 'L' ? ox - 5 : ox + 27, dir = m.side === 'L' ? -1 : 1;
+    dot(ctx, sx, oy + 21, col); dot(ctx, sx + dir, oy + 20, col);
+    dot(ctx, sx + dir, oy + 24, col); dot(ctx, sx + 2 * dir, oy + 24, col);
+    dot(ctx, sx - dir * 2, oy + 18, col); dot(ctx, sx - dir * 2, oy + 17, col);
+  }
+  // notes drifting up
+  for (i = notes.length - 1; i >= 0; i--) {
+    var n = notes[i], a = (t - n.t0) / 2400;
+    if (a >= 1 || a < 0) { notes.splice(i, 1); continue; }
+    var nx = n.x + Math.round(Math.sin(a * 6 + n.ph) * 1.5) + (n.x < ox ? -Math.round(a * 6) : Math.round(a * 6)), ny = n.y - Math.round(a * 22);
+    for (r = 0; r < 5; r++) for (q = 0; q < 4; q++) if (NOTE[r].charAt(q) === 'K') dot(ctx, nx + q, ny + r, n.col);
+  }
+  // "OOK!"
+  if (t < ookUntil) {
+    var bx = ox + 22, by = oy - 9;
+    rect(ctx, bx, by, 15, 7, '#ffffff');
+    dot(ctx, bx + 1, by + 7, '#ffffff'); dot(ctx, bx + 2, by + 7, '#ffffff'); dot(ctx, bx, by + 8, '#ffffff');
+    for (r = 0; r < 5; r++) for (q = 0; q < 13; q++) if (OOK[r].charAt(q) === '1') dot(ctx, bx + 1 + q, by + 1 + r, PAL.K);
+  }
+}
+
+// ================= Animated scenery =================
+function drawVines(t){
+  for (var i = 0; i < vines.length; i++) {
+    var v = vines[i];
+    for (var y = 0; y < v.len; y++) {
+      var sway = reduce ? 0 : Math.round(Math.sin(t / 1300 + v.ph) * 2 * (y / v.len));
+      var x = v.x + sway;
+      dot(ctx, x, y, '#2d6b3a');
+      if (y % 6 === 3) { dot(ctx, x - 1, y, '#3f8f4a'); dot(ctx, x - 2, y + 1, '#3f8f4a'); }
+      if (y % 6 === 0 && y) { dot(ctx, x + 1, y, '#4ea35a'); dot(ctx, x + 2, y + 1, '#4ea35a'); }
+    }
+    dot(ctx, v.x + (reduce ? 0 : Math.round(Math.sin(t / 1300 + v.ph) * 2)), v.len, '#4ea35a');
+  }
+}
+function drawFlies(t){
+  for (var i = 0; i < flies.length; i++) {
+    var f = flies[i], k = t / 1000 * f.sp;
+    var x = f.x + Math.sin(k + f.ph) * 8, y = f.y + Math.sin(k * 1.7 + f.ph * 2) * 4;
+    var glow = reduce ? 1 : (Math.sin(t / 500 + f.ph * 3) + 1) / 2;
+    if (glow > 0.55) dot(ctx, x, y, glow > 0.85 ? '#f4ff9a' : '#b6d957');
+  }
+}
+
+// ================= Loop and sizing =================
+function size(){
+  var cssW = hero.clientWidth || window.innerWidth, dpr = window.devicePixelRatio || 1;
+  CPX = cssW < 600 ? 3 : (cssW < 900 ? 4 : 5);
+  var maxH = (window.innerHeight || 800) * 0.42;
+  while (CPX > 3 && GH * CPX > maxH) CPX--;
+  GW = Math.ceil(cssW / CPX);
+  S = Math.max(1, Math.round(CPX * dpr));
+  cv.width = GW * S; cv.height = GH * S;
+  cv.style.width = (GW * CPX) + 'px'; cv.style.height = (GH * CPX) + 'px';
+  hero.style.height = (GH * CPX) + 'px';
+  ox = Math.floor(GW / 2) - 12; oy = groundY - 35;
+  buildBackground();
+}
+function tick(t){
+  if (!reduce) {
+    if (t > nextBlink) { blinkUntil = t + 140; nextBlink = t + 2500 + Math.random() * 3500; }
+    if (lookTarget !== 0) look = lookTarget;
+    else if (t > nextLook) { look = [-1, 0, 1, 0, 0][Math.floor(Math.random() * 5)]; nextLook = t + 1800 + Math.random() * 2600; }
+  }
+  updateDrums(t);
+  ctx.drawImage(bg, 0, 0);
+  drawVines(t);
+  drawFlies(t);
+  drawMonkey(t);
+  requestAnimationFrame(tick);
+}
+
+// he looks toward the card you point at, and drums faster when you tap him
+var cards = document.querySelectorAll('a.card');
+for (var ci = 0; ci < cards.length; ci++) {
+  (function(el){
+    var side = parseInt(el.getAttribute('data-side'), 10);
+    el.addEventListener('mouseenter', function(){ lookTarget = side; });
+    el.addEventListener('focus', function(){ lookTarget = side; });
+    el.addEventListener('mouseleave', function(){ lookTarget = 0; });
+    el.addEventListener('blur', function(){ lookTarget = 0; });
+  })(cards[ci]);
+}
+cv.addEventListener('click', function(e){
+  var r = cv.getBoundingClientRect(), gx = (e.clientX - r.left) / CPX, gy = (e.clientY - r.top) / CPX;
+  if (gx > ox - 6 && gx < ox + 30 && gy > oy - 4 && gy < groundY + 2) {
+    var now = performance.now(); ookUntil = now + 1300; flurryUntil = now + 1200;
+  }
+});
+
+size();
+var rt;
+window.addEventListener('resize', function(){ clearTimeout(rt); rt = setTimeout(size, 120); });
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
