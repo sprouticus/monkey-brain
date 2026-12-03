@@ -13,22 +13,28 @@ A small Python helper (`hub.py`) gets events from Claude Code and serves the pag
 - **Code Amp** is the visualizer only. Its screenshots in `docs/` are named `amp-<mode>.jpg`, and `amp-bars.jpg` is its main image.
 - **Code Arcade** is the game menu and its games only.
 - **Don't put "Claude" in product names.** Anthropic's trademark rules don't allow its names inside other products' names, which is why these are Code Amp and Code Arcade. Describing them as "for Claude Code" in plain text is fine.
-- `notes/` holds private working notes. It's gitignored, so don't put anything there that the public repo needs.
+- `notes/` is gitignored, for your own local working notes. Don't put anything there that the repo needs.
 
 ## Hard rules
 
 - **Scope.** This repo holds only Code Amp, Code Arcade, its six games, the helper and the install scripts. Don't add other pages to it.
 - **One self-contained file per page.** All CSS, JS and images (as base64 data URLs) go inline. No outside libraries, no CDNs, no build step, no npm.
-- **Plain JS.** Use `var` and functions, nothing fancier, and keep it simple. It must run in **iPadOS 16 Safari** on an original iPad Pro. Avoid canvas `ctx.filter`, and avoid any API newer than Safari 16.
+- **Plain JS.** Use `var` and functions, nothing fancier, and keep it simple. It must run in **iPadOS 16 Safari**, so older iPads can be used as a spare screen. Avoid canvas `ctx.filter`, and avoid any API newer than Safari 16.
 - **`hub.py` uses only Python's built-in modules.** It has to run on macOS `/usr/bin/python3`.
 - **Retina canvas.** Set `canvas.width/height = CSS size × devicePixelRatio`, and always set `canvas.style.width/height` to the CSS size. Skipping the style size put the picture in the corner on Retina screens before.
 - **Practice mode is never labeled.** Don't show "DEMO" anywhere. When in practice mode, the LIVE/link indicator is hidden.
+- **No secrets.** Nothing in this repo needs API keys, tokens or personal info. Don't add any.
 
 ## Design rules
 
-The owner chose these on purpose. Don't undo them.
+These are deliberate design choices. Keep them unless you're intentionally changing the design.
 
 - **One project at a time.** It must look interesting with just one Claude Code session running. Extra projects are a bonus, never required.
+- **Loose mapping.** It has to look busy for anyone's workflow (coding, planning, writing docs, filing issues), not just tool-heavy coding. So:
+  - While any session is `working`, every page keeps spawning things at a rate set by busyness, even with no events arriving (`ambAcc` in each game).
+  - The kind of work only picks the look (color, shape, lane). It never decides *whether* something happens.
+  - Any kind a page doesn't recognise (`text`, `task`, `result`, anything added later) still spawns something with a random look (the `onEvent` wrapper around `onEvent0`; `ampKind()` in the Amp). New hook kinds therefore need no page changes.
+  - A helper agent starting gives a burst of extra spawns, on top of the game's power-up.
 - **No attached wingmen.** Never show extra planes or ships stuck to the player. Helper agents or extra projects give a *level-up* instead: better guns or weapons. The one exception is Code Pilot, where each project is its own independent plane.
 - **No permanent color keys** or explanation text along the bottom of game screens. A key can appear on the idle/attract screen.
 - **Flat looks.** Use flat colors, no skeuomorphism, and no gradients on game objects (bricks, paddles, etc.).
@@ -49,15 +55,19 @@ Claude Code status line (statusline.sh) ──POST /statusline──▶ hub.py �
 
 ### hub.py
 
-- **Hooks are command hooks that run `curl`, not `"type": "http"` hooks.** In Nov 2026 web hooks stopped reaching the helper from Claude Code in VS Code (cause unknown, not IPv6), while command hooks kept working. Don't switch back without testing.
+- **Hooks are command hooks that run `curl`, not `"type": "http"` hooks.** `"type": "http"` hooks have been seen to silently stop reaching the helper (cause unknown, not IPv6) while command hooks kept working. Don't switch without testing.
 
-- **Hooks it handles:** SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, Notification, Stop, StopFailure, SubagentStart, SubagentStop, SessionEnd.
+- **Hooks it handles (24 of Claude Code's 34):** SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, PermissionRequest, PermissionDenied, Notification, Elicitation, ElicitationResult, Stop, StopFailure, SubagentStart, SubagentStop, SessionEnd, MessageDisplay, TaskCreated, TaskCompleted, PreCompact, TeammateIdle, CwdChanged, InstructionsLoaded, PostModelSwitch. The rest are setup, blocking or file-watch hooks with nothing worth showing.
+- **MessageDisplay** fires while Claude's text streams, so it's the only sign of life during planning and writing. Its hook is installed with `"async": true`, and `hub.py` sends at most one `text` event per session every 0.8 s (`TEXT_GAP`).
 - **Project name** = the last part of the session's `cwd` folder path, or the `session_name` if the status line sets one.
 - **Event log** is kept in memory, newest 400 events.
 - **`GET /api/pulse?since=N`** returns `{now, boot, last_id, events:[{id,t,project,kind,label}], sessions:[{project,state,subagents,updated}]}`. If `boot` changes, the helper restarted: reset `lastId`.
 - **Event kinds:**
   - `read`, `search`, `edit`, `bash`, `web`, `mcp`, `tool` come from PreToolUse, via `tool_kind()`.
   - `prompt`, `wait`, `stop`, `error`, `agent`, `agentdone`, `start`, `end`.
+  - Extra "busy" kinds with no fixed look: `text` (MessageDisplay), `result` (PostToolUse), `fail` (PostToolUseFailure, PermissionDenied), `task` / `taskdone` (TaskCreated / TaskCompleted), `compact` (PreCompact), `misc` (minor hooks).
+  - Task/Agent tool calls are sent as `tool`, because SubagentStart already sends `agent`.
+- **Sessions in `/api/pulse` are merged by project name.** Pages key towers, planes and bosses by name, so two sessions in the same folder used to flip states every poll (one bug: endless "CLEAR +1000"). The merged entry takes the most urgent state (waiting > working > error > done > idle > ended) and adds up helpers. A `working` session with no news for 10 minutes is reported as `idle`.
 - **Session states:** `idle`, `working`, `waiting` (needs the user's OK), `done`, `error`, `ended`.
 - **`GET /api/state`** returns `{now, sessions:[full session objects], limits:{five_hour:{pct,resets_at}, seven_day:{...}}}`. Sessions include `model`, `ctx_pct`, `cost`, `lines_added`, `lines_removed`.
 - **`POST /statusline`** stores cost, context and rate limits, and returns the one-line text Claude Code shows.
@@ -104,7 +114,7 @@ Each page has the same skeleton:
 - **Thumbnails are baked into `arcade.html`.**
   - After changing a game's look, recapture its thumbnail: 640×480 screenshot of `games/<x>.html?embed=1` in practice mode, JPEG quality about 80.
   - Then replace that entry's `img` data URL.
-  - Exception: Code Pilot's thumbnail is a night-sky screenshot the owner chose. Keep it unless asked.
+  - Exception: Code Pilot's thumbnail is a hand-picked night-sky shot. Keep it unless you're intentionally replacing it.
 
 ### Code Amp (`amp.html`)
 
@@ -120,7 +130,7 @@ Each page has the same skeleton:
 - **Full screen** is the square `#full` button in the title bar.
 - **What each mode does:**
   - **scope:** one colored trace per project when more than one is live.
-  - **burst (`fire`):** geometric blooms with zoom/rotate feedback trails through two buffer canvases. Keep the fade strong, or the picture washes out to white.
+  - **burst (`fire`):** abstract, screen-filling fireworks, like long-exposure photos. Each bloom is 60 to 130 curving streaks in several colors (styles: chrys, feather, spark, double) that shoot out, droop and fade, placed anywhere and overlapping. **No zoom or rotate**: that is WARP, and Burst must not look like it. No rockets or ground. Brightness is tuned so overlapping blooms don't wash out to white: keep the strong per-frame fade, the stroke alphas and the cap of 6 blooms.
   - **gate:** slit-scan corridor. A prompt flips the walls. Palettes change every 20 s.
   - **rain:**
     - Three depth layers of mirrored half-width katakana, drawn from pre-rendered glyph atlases.
@@ -156,9 +166,3 @@ Each page has the same skeleton:
 - **Screen sizes.** Check desktop (about 1100×700), iPad (1024×768) and phone (390×844). Headless Chrome via Playwright works well for screenshots.
 - **The installer is macOS-only** (launchctl, scutil). To test it on Linux, put stub `launchctl` and `scutil` scripts in front of PATH and point HOME at a temp folder.
 - **Before posting:** search for personal details and real project names. Practice mode must only use made-up names.
-
-## Delivering changes to the owner
-
-- Keep explanations short and plain. Say exactly which file to drag into which folder and which button to click.
-- After any page changes, say which files changed and that she should click **Replace**.
-- Don't paste API keys or secrets into chat. Nothing in this repo needs any.

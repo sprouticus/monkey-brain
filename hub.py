@@ -21,6 +21,8 @@ LOCAL_ONLY = "--local-only" in sys.argv or os.environ.get("MONKEYBRAIN_LOCAL_ONL
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, "monkeybrain-state.json")
 ENDED_KEEP = 60 * 60       # show ended sessions for an hour
+STALE_WORKING = 10 * 60    # a "working" session with no news for this long is shown as idle
+TEXT_GAP = 0.8             # at most one "text" event per session this often (MessageDisplay is chatty)
 lock = threading.Lock()
 
 
@@ -57,7 +59,7 @@ def tool_kind(name):
     if name in ("WebFetch", "WebSearch"):
         return "web"
     if name in ("Task", "Agent"):
-        return "agent"
+        return "tool"   # SubagentStart sends "agent", so don't count helpers twice
     if name and name.startswith("mcp__"):
         return "mcp"
     return "tool"
@@ -160,6 +162,26 @@ def handle_hook(p):
         s["subagents"] = max(0, s.get("subagents", 0) - 1)
     elif ev == "SessionEnd":
         s.update(state="ended", activity="Session closed", ended=now)
+    elif ev == "MessageDisplay":
+        if s.get("state") not in ("waiting",):
+            s.update(state="working", activity="Writing…")
+    elif ev in ("TaskCreated", "TaskCompleted", "PreCompact", "PostCompact",
+                "TeammateIdle", "CwdChanged", "InstructionsLoaded"):
+        if ev == "PreCompact":
+            s["activity"] = "Compacting the conversation"
+    elif ev == "PermissionDenied":
+        s.update(state="working", activity="Auto mode blocked a step")
+    elif ev == "Elicitation":
+        s.update(state="waiting", activity="A connector needs your input")
+    elif ev == "ElicitationResult":
+        if s.get("state") == "waiting":
+            s["state"] = "working"
+    elif ev == "PostModelSwitch":
+        m = p.get("to_model")
+        if isinstance(m, dict):
+            m = m.get("display_name") or m.get("id")
+        if m:
+            s["model"] = m
     # feed the pages
     proj = s["project"]
     if ev == "PreToolUse":
@@ -180,19 +202,57 @@ def handle_hook(p):
         push_event(proj, "start", "Session started")
     elif ev == "SessionEnd":
         push_event(proj, "end", "Session closed")
+    # Extra signals. Pages don't need to know these kinds: anything a page doesn't
+    # recognise just counts as "Claude is busy" and gets a random look.
+    elif ev == "PostToolUse":
+        push_event(proj, "result", "")
+    elif ev == "PostToolUseFailure":
+        push_event(proj, "fail", "Retrying after a failed step")
+    elif ev == "PermissionDenied":
+        push_event(proj, "fail", s["activity"])
+    elif ev == "MessageDisplay":
+        if now - s.get("_text_at", 0) >= TEXT_GAP:
+            s["_text_at"] = now
+            push_event(proj, "text", "Writing")
+    elif ev == "TaskCreated":
+        subj = p.get("task_subject") or p.get("subject") or (p.get("task") or {}).get("subject")
+        push_event(proj, "task", ("New to-do: " + str(subj)) if subj else "Adding a to-do")
+    elif ev == "TaskCompleted":
+        push_event(proj, "taskdone", "To-do done")
+    elif ev == "PreCompact":
+        push_event(proj, "compact", "Compacting the conversation")
+    elif ev in ("TeammateIdle", "CwdChanged", "InstructionsLoaded", "PostModelSwitch"):
+        push_event(proj, "misc", "")
 
 
 def pulse(since):
     now = time.time()
     new = [e for e in events if e["id"] > since][-100:]
-    sess = []
+    # Pages key everything by project name, so sessions that share a name are
+    # merged into one entry (otherwise their states flip back and forth every poll).
+    rank = {"waiting": 6, "working": 5, "error": 4, "done": 3, "idle": 2, "ended": 1}
+    merged = {}
     for s in state["sessions"].values():
         if s.get("state") == "ended" and now - s.get("ended", now) > 120:
             continue
         if now - s.get("updated", now) > 12 * 3600:
             continue
-        sess.append({"project": s.get("name") or s.get("project"), "state": s.get("state"),
-                     "subagents": s.get("subagents", 0), "updated": s.get("updated")})
+        st = s.get("state")
+        if st == "working" and now - s.get("updated", now) > STALE_WORKING:
+            st = "idle"
+        name = s.get("name") or s.get("project")
+        m = merged.get(name)
+        if not m:
+            merged[name] = {"project": name, "state": st, "subagents": s.get("subagents", 0),
+                            "updated": s.get("updated"), "count": 1}
+            continue
+        if rank.get(st, 0) > rank.get(m["state"], 0):
+            m["state"] = st
+        m["subagents"] += s.get("subagents", 0)
+        m["updated"] = max(m["updated"] or 0, s.get("updated") or 0)
+        if st != "ended":
+            m["count"] += 1
+    sess = list(merged.values())
     return {"now": now, "boot": BOOT, "last_id": event_seq, "events": new, "sessions": sess}
 
 

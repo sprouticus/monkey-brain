@@ -39,8 +39,13 @@ fi
 /usr/bin/python3 - "$SETTINGS" "$URL" "$DIR/statusline.sh" "$MODE" "$HOOKCMD" <<'PY'
 import json, sys
 path, url, status_cmd, mode, hook_cmd = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-events = ["SessionStart","UserPromptSubmit","PreToolUse","PostToolUse","PostToolUseFailure",
-          "PermissionRequest","Notification","Stop","StopFailure","SubagentStart","SubagentStop","SessionEnd"]
+events = ["SessionStart","UserPromptSubmit","PreToolUse","PostToolUse","PostToolUseFailure","PostToolBatch",
+          "PermissionRequest","PermissionDenied","Notification","Elicitation","ElicitationResult",
+          "Stop","StopFailure","SubagentStart","SubagentStop","SessionEnd",
+          "MessageDisplay","TaskCreated","TaskCompleted","PreCompact",
+          "TeammateIdle","CwdChanged","InstructionsLoaded","PostModelSwitch"]
+# These fire often and nothing needs to wait for them, so they run in the background.
+background = {"MessageDisplay"}
 try:
     with open(path) as f: cfg = json.load(f)
 except FileNotFoundError:
@@ -66,7 +71,10 @@ else:
         hooks[ev] = [g for g in hooks[ev] if not ours(g)]
         if not hooks[ev]: del hooks[ev]
     for ev in events:
-        hooks.setdefault(ev, []).append({"hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}]})
+        h = {"type": "command", "command": hook_cmd, "timeout": 5}
+        if ev in background:
+            h["async"] = True
+        hooks.setdefault(ev, []).append({"hooks": [h]})
     sl = cfg.get("statusLine")
     if not sl:
         cfg["statusLine"] = {"type": "command", "command": status_cmd}

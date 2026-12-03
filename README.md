@@ -32,7 +32,7 @@ Open `index.html` in a browser, or visit the GitHub Pages link for this repo if 
 | **Bars** | A classic spectrum analyzer. Different kinds of work hit different parts of the spectrum. |
 | **Scope** | An oscilloscope trace. With more than one project running, each gets its own colored line. |
 | **Warp** | Glowing waveform rings that stream outward into a tunnel, faster and more colorful when Claude is busy. |
-| **Burst** | Abstract geometric bursts with swirling trails. |
+| **Burst** | Abstract fireworks that fill the screen: big overlapping blooms of colored light streaks, like a long-exposure photo. A new prompt sets off three at once, and a finished task sets off a finale. |
 | **Gate** | A slit-scan "stargate" corridor. A new prompt flips the walls. |
 | **Rain** | Falling green digital rain. Each step Claude takes drops a bright line that spells out what it's doing. |
 | **Radar** | A sweeping radar with six slices, one per kind of work. Each step drops a dot. Side panels list recent steps and live numbers: context used, usage limits, cost and lines changed. |
@@ -140,7 +140,7 @@ Claude Code ──hooks──▶ hub.py (port 8787) ──▶ pages in your brow
             ──status line──▶
 ```
 
-- **Claude Code hooks** run a short `curl` command that sends an event to the helper whenever Claude starts a session, gets a prompt, uses a tool, needs permission, finishes, or starts a helper agent.
+- **Claude Code hooks** run a short `curl` command that sends an event to the helper whenever Claude starts a session, gets a prompt, writes text, uses a tool, adds a to-do, needs permission, finishes, or starts a helper agent. Anything Claude does keeps the screen moving, so it works whether you're coding, planning or writing docs.
 - **The status line** sends cost, context use and usage-limit numbers.
 - **`hub.py`** keeps a short log of recent events and serves the pages. It only uses Python's built-in modules, with nothing to install.
 - **The pages** ask the helper for new events several times a second and turn them into visuals.

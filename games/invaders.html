@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Code Invaders">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAADk0lEQVR4Xu3dMW7TYBgG4BqxkTMguAAHqNSlA0MlUCfmTgyw0KWcARYWysDUmakCqUOHLhE9ABcAcQRU5rAw2L8U01e2g+08z1YSJ6mx3vfrHzupdjp4++68vvXJ8WGHB2N07ozuFTEaDg7WcnDg4AAAACamGu717u0f1R98eXU23HMxBOscrOXgwMFBTnIAAADjVHVZx1wdfK//VtXFw838kv/rebeNP2VZy8GBg4Oc5GCtTm/ZF4Nhocf5dGNPRJ3kwMxBTnIgOch1GkgL7WNjj3ocdWmhVlAr5CQHkoPc3XyT2/r96UH9rvee/bjtljudtqUvagW1Qk5yIDnI9blCWuhxwXR+S6JPVi/qu+tL9aHl/674vNflq8vbb9uFWkGtkJMcSA5yAw6k7fNpMWNu+XVKxXzarn167ZFaQa2QkxxIDnIDDqRdZswu205CMYF+/tk4n+Hp/cbZDu23DjefqhXUCjnJgeQgN+BASl20BtpFj/OpWkGtkJMcSA5yA17URItibGw/pTS6tUdqBbVCTnIgOchZIW1YrVb1n6tqevunuALq5PgwPyr+UiuoFXKSA8lBbiwD10gmwZG8jJFQK6gVcpIDyUFuLG/ZT3EtcvbUCmqFnORAcpCTHEgOcpIDyUFOciA5yEkOJAc5yYHkICc5kBzkJAeSg5zkYK1/nEO6t39U33R5dWZfbkCPV8p3ITkwc5CTHEgOcmO5yn4kXGVfp1ZQK+QkB5IDAAAAAAAAAGAinEPacHPT+OrQxWLy+6fLWbHOBGMtBwcODnKSg7XG8k1NDKTLV2BJDswc5CQHkoPctg+kxZLowa/GLpzfgmlEraBWyEkOJAe5bR9IN2YkHy0aUSuoFXKSA8lBbvLnSKZ2XzbOEr18EzzA49eNO1+fznzvqRXUCjnJgeQgN/8V0mIC7VHxyPObT9UKaoWc5EBykJvkGl/7lePtE2i0JNquWDAtfH3f+IcuFxdtTHFegVpBrZCTHEgOcpMcSAtdJtBiqCzG1fZbC+3z6RTXT9UKaoWc5EBykJvhW/bF6Lc4beyV4sL5YgItPni0uHOh/VNK28fkSVArqBVykgPJQW4sK6Qbuwh99fFRYy+dL+o/VhfX9R9XB7uNOx/eNO78/Fu+w6dEraBWyEkOJAe5sQykw9nbP6o/+PLqbKDn6vKdSOOkVlAr5CQHkoPc/AfSwsbm0xlQK6gVcpIDyUHuD0h4rrA2IqvgAAAAAElFTkSuQmCC">
-<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAADk0lEQVR4Xu3dMW7TYBgG4BqxkTMguAAHqNSlA0MlUCfmTgyw0KWcARYWysDUmakCqUOHLhE9ABcAcQRU5rAw2L8U01e2g+08z1YSJ6mx3vfrHzupdjp4++68vvXJ8WGHB2N07ozuFTEaDg7WcnDg4AAAACamGu717u0f1R98eXU23HMxBOscrOXgwMFBTnIAAADjVHVZx1wdfK//VtXFw838kv/rebeNP2VZy8GBg4Oc5GCtTm/ZF4Nhocf5dGNPRJ3kwMxBTnIgOch1GkgL7WNjj3ocdWmhVlAr5CQHkoPc3XyT2/r96UH9rvee/bjtljudtqUvagW1Qk5yIDnI9blCWuhxwXR+S6JPVi/qu+tL9aHl/674vNflq8vbb9uFWkGtkJMcSA5yAw6k7fNpMWNu+XVKxXzarn167ZFaQa2QkxxIDnIDDqRdZswu205CMYF+/tk4n+Hp/cbZDu23DjefqhXUCjnJgeQgN+BASl20BtpFj/OpWkGtkJMcSA5yA17URItibGw/pTS6tUdqBbVCTnIgOchZIW1YrVb1n6tqevunuALq5PgwPyr+UiuoFXKSA8lBbiwD10gmwZG8jJFQK6gVcpIDyUFuLG/ZT3EtcvbUCmqFnORAcpCTHEgOcpIDyUFOciA5yEkOJAc5yYHkICc5kBzkJAeSg5zkYK1/nEO6t39U33R5dWZfbkCPV8p3ITkwc5CTHEgOcmO5yn4kXGVfp1ZQK+QkB5IDAAAAAAAAAGAinEPacHPT+OrQxWLy+6fLWbHOBGMtBwcODnKSg7XG8k1NDKTLV2BJDswc5CQHkoPctg+kxZLowa/GLpzfgmlEraBWyEkOJAe5bR9IN2YkHy0aUSuoFXKSA8lBbvLnSKZ2XzbOEr18EzzA49eNO1+fznzvqRXUCjnJgeQgN/8V0mIC7VHxyPObT9UKaoWc5EBykJvkGl/7lePtE2i0JNquWDAtfH3f+IcuFxdtTHFegVpBrZCTHEgOcpMcSAtdJtBiqCzG1fZbC+3z6RTXT9UKaoWc5EBykJvhW/bF6Lc4beyV4sL5YgItPni0uHOh/VNK28fkSVArqBVykgPJQW4sK6Qbuwh99fFRYy+dL+o/VhfX9R9XB7uNOx/eNO78/Fu+w6dEraBWyEkOJAe5sQykw9nbP6o/+PLqbKDn6vKdSOOkVlAr5CQHkoPc/AfSwsbm0xlQK6gVcpIDyUHuD0h4rrA2IqvgAAAAAElFTkSuQmCC">
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAB8UlEQVR42u3doU7DUBjF8QtBgAJHAgIBvAASEhIMBjWDG0t4AwSKBEGCQvAGJAOHmcJgSEhA8gKAwJAgcbghUFyxpmm723a/fzKxdOvtdvad037tXUMAAAAAAADApDDVtA1emp8djlr++f3TqM807TdIAAJggjMgy9OrJnVmqAAWRAC0OQOyPP5obzXpF3B59540I1QACyIA2pQBseen9viyM6LsTFABLIgAaHIGtM3zx50JKoAFEQAEIAAIQAAkYGbc52i7vV6h99/0+0nXX/T7io8bVAALIgBSZkBWL2d7c2vkCjon17k8eXH3eOTrv+4vKvX4rPG7OTNhcH4wcvnj81OIeklDFcCCQAAC/LG8MPfv0bbxVIAKAAGa1Auqmng//+X2bKzjx+NlHXeoABYEArQ5A+L+dNyrSM3H69u/5yvra6W+vihxryfkvI5IBbAgAqBOxwF1y4S8Hl6155c9x0wFsCACoM69oNjDis4H2Ng/DSl7QUW3J/68RecLqAAWRABM0vmA2GNjD37oHFY6/s7gqlYZpAJYEAHQpAzI6hXlPS7IyoSqMyiYJ8yCQAAZUBnx9fVZ1/en3i/PO0dMBbAgECD4z7hQ1vmConPAyvZ4/xnHgkAAGdDc+wOEmt9fQAWwIAIAAAAAAAAAGAO/EtOjVoPOahMAAAAASUVORK5CYII=">
 <title>Code Invaders</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -209,7 +209,7 @@ function ingest(list){
   var gap=420,n=list.length,t0=now();
   list.forEach(function(e,i){queue.push({at:t0+(n>1?i*gap/n:0),ev:e});});
 }
-function onEvent(e){
+function onEvent0(e){
   var p=e.project,k=e.kind;
   if(e.label&&k!=='agentdone')ticker=(p+' > '+e.label).toUpperCase();
   if(KIND2E[k]){var t=KIND2E[k];spawn(t,p);if(t==='scout'&&Math.random()<.6)spawn('scout',p);recent.push(now());}
@@ -217,6 +217,15 @@ function onEvent(e){
   else if(k==='agent'){spawn('fighter',p,null,true);spawn('fighter',p,null,true);recent.push(now());}
   else if(k==='error'){shake=6;flash=.6;flashCol='#ff4a3a';}
 }
+var SPK=['read','search','edit','bash','web','mcp'],HANDLED={prompt:1,stop:1,wait:1,error:1,agent:1,start:1,end:1},ambAcc=0;
+function rk(){return SPK[Math.floor(Math.random()*SPK.length)];}
+/* loose mapping: the kind of work only picks the look. Kinds this game doesn't know
+   (text, to-dos, results, anything new) still spawn something, with a random look. */
+function onEvent(e){
+  if(KIND2E[e.kind]!=null||HANDLED[e.kind]){onEvent0(e);if(e.kind==='agent')for(var i=0;i<3;i++)extra(e.project);return;}
+  recent.push(now());extra(e.project);if(e.label){ticker=(e.project+' > '+e.label).toUpperCase();}
+}
+function extra(p){spawn(KIND2E[rk()],p);}
 function runQueue(t){
   for(var i=queue.length-1;i>=0;i--){var q=queue[i];if(q.at>t)continue;queue.splice(i,1);
     if(q.fn)q.fn();else onEvent(q.ev);}
@@ -238,7 +247,7 @@ function update(dt){
 
   // background spawning when busy
   var active=ships.filter(function(s){return s.state==='active';});
-  if(active.length){spawnAcc+=dt*E*1.6;
+  if(active.length){spawnAcc+=dt*(0.3+1.6*E);
     while(spawnAcc>=1){spawnAcc-=1;var types=['scout','scout','fighter','fighter','crawler','diamond','saucer'];
       spawn(types[Math.floor(Math.random()*types.length)],active[Math.floor(Math.random()*active.length)].project);}}
   else spawnAcc=0;
