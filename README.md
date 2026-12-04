@@ -84,8 +84,12 @@ Open **Terminal**. Type `bash ` (with a space after it), drag `install.sh` from 
 
 The installer does three things:
 
-1. **Backs up your settings.** It copies `~/.claude/settings.json` to a dated backup file first.
-2. **Connects Claude Code.** It adds hooks that tell the helper what Claude is doing. It also adds a status line that reports cost, context and usage limits. If you already have a status line, it leaves yours alone.
+1. **Backs up your settings.** It copies your Claude Code settings file to a dated backup file first. That's `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json` if you set `CLAUDE_CONFIG_DIR`. To use a different file, add `--settings /path/to/settings.json`.
+2. **Connects Claude Code.** It adds hooks that tell the helper what Claude is doing. They run in the background, so they never slow Claude down. It also adds a status line that reports cost, context and usage limits. If you already have a status line, it leaves yours alone and prints two lines you can add to it (see [Already have a status line?](#already-have-a-status-line)).
+
+The installer keeps your settings file's indentation and characters as they are, so if you keep it in git, the diff only shows the added lines. It also works when the settings file is a symlink.
+
+**Want to look first?** Run `bash install.sh --dry-run`. It shows exactly what would change in your settings file, plus the background helper it would set up, and changes nothing.
 3. **Starts the helper.** It installs a small background helper (`hub.py`) that starts by itself when you log in.
 
 ### 3. Restart Claude Code
@@ -94,30 +98,43 @@ Close and reopen any Claude Code sessions that were already running.
 
 ### 4. Open the pages
 
-The installer prints the web addresses. They look like this:
+The installer prints the web addresses:
 
 ```
-http://YOUR-MAC-NAME.local:8787/amp.html
-http://YOUR-MAC-NAME.local:8787/arcade.html
+http://localhost:8787/             (start page linking to both)
+http://localhost:8787/amp.html
+http://localhost:8787/arcade.html
 ```
 
-On your Mac you can also use `http://localhost:8787/`, which opens a start page linking to both.
+**On an iPad or iPhone:** run the installer with `--lan` first (see [Privacy](#privacy-who-can-see-it)). It then prints addresses like `http://YOUR-MAC-NAME.local:8787/amp.html`. Make sure the device is on the same Wi-Fi as your Mac, open the address in Safari, tap the **Share** button, and choose **Add to Home Screen**. Each page gets its own icon and opens full screen.
 
-**On an iPad or iPhone:** make sure it's on the same Wi-Fi as your Mac. Open the address in Safari, tap the **Share** button, and choose **Add to Home Screen**. Each page gets its own icon and opens full screen.
+### Already have a status line?
+
+Cost, context and usage-limit numbers come from Claude Code's status line. If you already have one, the installer leaves it alone. To keep yours and still send those numbers to Monkey Brain, add these two lines near the top of your status line script:
+
+```bash
+input=$(cat)
+curl -s -m 1 -X POST -H 'Content-Type: application/json' --data-binary @- \
+  http://127.0.0.1:8787/statusline <<<"$input" >/dev/null 2>&1 &
+```
+
+Then have the rest of your script read from `"$input"` instead of stdin. If it already saves stdin in a variable, send that variable instead. The `curl` runs in the background, so your status line prints just as fast as before.
 
 ---
 
 ## Privacy: who can see it
 
-By default, anyone on your Wi-Fi network can open these pages. That includes what Claude is working on, like file names and the commands it runs. That's handy at home, but maybe not on shared Wi-Fi.
+By default, the pages open **only on your Mac**. They show what Claude is working on, like file names and the start of the commands it runs, and they have no password.
 
-To make the pages open **only on your Mac**, run the installer like this instead:
+To watch from a phone or tablet, run the installer like this instead:
 
 ```
-bash install.sh --local-only
+bash install.sh --lan
 ```
 
-You can switch back by running it again without `--local-only`.
+Then anyone on the same Wi-Fi network can open the pages. That's handy at home, but think twice on shared Wi-Fi like an office or a café. You can switch back by running the installer again without `--lan`.
+
+*Upgrading from an earlier version?* Wi-Fi access used to be on by default. Running the new installer without `--lan` switches it to this Mac only.
 
 The helper never sends anything to the internet. It only listens for Claude Code on your Mac and serves these pages.
 
@@ -169,8 +186,8 @@ Handy extras:
 
 - **Pages show practice mode instead of your real activity.** The helper isn't running or can't be reached. On your Mac, open `http://localhost:8787/`. If that doesn't load, run the installer again.
 - **Nothing moves when Claude works.** Restart your Claude Code sessions so they pick up the new hooks.
-- **"NO SIGNAL" on a tablet or phone.** Check that it's on the same Wi-Fi as your Mac, and that you didn't install with `--local-only`.
-- **Usage-limit and cost numbers show `--`.** These come from the status line. If you already had your own status line, the installer left it alone, so these numbers aren't sent.
+- **"NO SIGNAL" on a tablet or phone.** Check that it's on the same Wi-Fi as your Mac, and that you installed with `--lan`.
+- **Usage-limit and cost numbers show `--`.** These come from the status line. If you already had your own status line, the installer left it alone, so these numbers aren't sent. Add the two lines from [Already have a status line?](#already-have-a-status-line) to your script.
 
 ---
 

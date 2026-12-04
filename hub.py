@@ -9,7 +9,9 @@ Runs on the Mac where you use Claude Code. It:
   - streams recent activity to the pages       GET  /api/pulse?since=N
 
 Only uses Python's built-in modules. Start it with:  python3 hub.py
-Add --local-only (or set MONKEYBRAIN_LOCAL_ONLY=1) so only this Mac can open the pages.
+Only this Mac can open the pages. Add --lan (or set MONKEYBRAIN_LAN=1) to let
+phones and tablets on the same Wi-Fi open them too. --local-only (or
+MONKEYBRAIN_LOCAL_ONLY=1) still works and wins over --lan.
 """
 import json, os, sys, threading, time
 from collections import deque
@@ -17,7 +19,8 @@ from urllib.parse import urlparse, parse_qs
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 PORT = int(os.environ.get("MONKEYBRAIN_PORT", "8787"))
-LOCAL_ONLY = "--local-only" in sys.argv or os.environ.get("MONKEYBRAIN_LOCAL_ONLY") == "1"
+LAN = "--lan" in sys.argv or os.environ.get("MONKEYBRAIN_LAN") == "1"
+LOCAL_ONLY = not LAN or "--local-only" in sys.argv or os.environ.get("MONKEYBRAIN_LOCAL_ONLY") == "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, "monkeybrain-state.json")
 ENDED_KEEP = 60 * 60       # show ended sessions for an hour

@@ -56,9 +56,10 @@ Claude Code status line (statusline.sh) ──POST /statusline──▶ hub.py �
 ### hub.py
 
 - **Hooks are command hooks that run `curl`, not `"type": "http"` hooks.** `"type": "http"` hooks have been seen to silently stop reaching the helper (cause unknown, not IPv6) while command hooks kept working. Don't switch without testing.
+- **Installer rules (`install.sh`):** every hook is `"async": true` except SessionEnd, which runs normally because it fires as Claude Code exits. The settings path is `--settings PATH`, else `$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`. The settings file is written in place (so a symlink stays a symlink), keeps its own indentation, uses `ensure_ascii=False` and ends with a newline, so a git diff shows only insertions. `--dry-run` prints a diff and the LaunchAgent and changes nothing. Pages are this-Mac-only unless `--lan`.
 
 - **Hooks it handles (24 of Claude Code's 34):** SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, PermissionRequest, PermissionDenied, Notification, Elicitation, ElicitationResult, Stop, StopFailure, SubagentStart, SubagentStop, SessionEnd, MessageDisplay, TaskCreated, TaskCompleted, PreCompact, TeammateIdle, CwdChanged, InstructionsLoaded, PostModelSwitch. The rest are setup, blocking or file-watch hooks with nothing worth showing.
-- **MessageDisplay** fires while Claude's text streams, so it's the only sign of life during planning and writing. Its hook is installed with `"async": true`, and `hub.py` sends at most one `text` event per session every 0.8 s (`TEXT_GAP`).
+- **MessageDisplay** fires while Claude's text streams, so it's the only sign of life during planning and writing. Like every hook except SessionEnd, it's installed with `"async": true`, and `hub.py` sends at most one `text` event per session every 0.8 s (`TEXT_GAP`).
 - **Project name** = the last part of the session's `cwd` folder path, or the `session_name` if the status line sets one.
 - **Event log** is kept in memory, newest 400 events.
 - **`GET /api/pulse?since=N`** returns `{now, boot, last_id, events:[{id,t,project,kind,label}], sessions:[{project,state,subagents,updated}]}`. If `boot` changes, the helper restarted: reset `lastId`.
@@ -73,7 +74,7 @@ Claude Code status line (statusline.sh) ──POST /statusline──▶ hub.py �
 - **`POST /statusline`** stores cost, context and rate limits, and returns the one-line text Claude Code shows.
 - **Saved state:** `monkeybrain-state.json`, written every 5 seconds if anything changed. It's gitignored.
 - **Blocked from the browser:** `.json .py .sh .tmp .log .md` return 404. `/` serves `index.html`.
-- **`--local-only`** (or `MONKEYBRAIN_LOCAL_ONLY=1`) listens on 127.0.0.1 only. Otherwise it listens on 0.0.0.0, the whole home network. `MONKEYBRAIN_PORT` changes the port. If you change it, also change `8787` in `install.sh` and `statusline.sh`.
+- **Listens on 127.0.0.1 (this Mac only) by default.** `--lan` (or `MONKEYBRAIN_LAN=1`) listens on 0.0.0.0, the whole home network. `--local-only` (or `MONKEYBRAIN_LOCAL_ONLY=1`) still works and wins over `--lan`. `MONKEYBRAIN_PORT` changes the port. If you change it, also change `8787` in `install.sh` and `statusline.sh`.
 
 ### What every page does
 
