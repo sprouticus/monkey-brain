@@ -25,6 +25,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, "monkeybrain-state.json")
 ENDED_KEEP = 60 * 60       # show ended sessions for an hour
 STALE_WORKING = 10 * 60    # a "working" session with no news for this long is shown as idle
+STALE_WAITING = 30 * 60    # a session "waiting" this long (since it started waiting) is shown as idle
+# Notification types that mean Claude is blocked on the user; a missing type (older
+# builds) counts too. Others (idle_prompt, auth_success, ...) change nothing and push no event.
+WAITING_NOTIFICATIONS = {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog",
+                         "agent_needs_input", "quota_auto_resume_stale"}
 TEXT_GAP = 0.8             # at most one "text" event per session this often (MessageDisplay is chatty)
 lock = threading.Lock()
 
@@ -129,10 +134,18 @@ def session_for(payload, now):
     return s
 
 
+def needs_user(p):
+    t = p.get("notification_type")
+    return t is None or t in WAITING_NOTIFICATIONS
+
+
 def handle_hook(p):
     now = time.time()
     ev = p.get("hook_event_name", "")
+    if ev == "Notification" and not needs_user(p):
+        return
     s = session_for(p, now)
+    before = s.get("state")
     if ev == "SessionStart":
         s.update(state="idle", activity="Ready")
         m = p.get("model")
@@ -185,6 +198,8 @@ def handle_hook(p):
             m = m.get("display_name") or m.get("id")
         if m:
             s["model"] = m
+    if s.get("state") != before:
+        s["state_at"] = now
     # feed the pages
     proj = s["project"]
     if ev == "PreToolUse":
@@ -238,10 +253,12 @@ def pulse(since):
     for s in state["sessions"].values():
         if s.get("state") == "ended" and now - s.get("ended", now) > 120:
             continue
-        if now - s.get("updated", now) > 12 * 3600:
+        quiet = now - s.get("updated", now)
+        if quiet > 12 * 3600:
             continue
         st = s.get("state")
-        if st == "working" and now - s.get("updated", now) > STALE_WORKING:
+        waited = now - s.get("state_at", s.get("updated", now))  # state_at is missing in older saved state
+        if (st == "working" and quiet > STALE_WORKING) or (st == "waiting" and waited > STALE_WAITING):
             st = "idle"
         name = s.get("name") or s.get("project")
         m = merged.get(name)
