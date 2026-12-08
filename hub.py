@@ -26,10 +26,10 @@ STATE_FILE = os.path.join(HERE, "monkeybrain-state.json")
 ENDED_KEEP = 60 * 60       # show ended sessions for an hour
 STALE_WORKING = 10 * 60    # a "working" session with no news for this long is shown as idle
 STALE_WAITING = 30 * 60    # a session "waiting" this long (since it started waiting) is shown as idle
-# Notification types that mean Claude is blocked on the user; a missing type (older
-# builds) counts too. Others (idle_prompt, auth_success, ...) change nothing and push no event.
-WAITING_NOTIFICATIONS = {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog",
-                         "agent_needs_input", "quota_auto_resume_stale"}
+# Notification types that do NOT mean Claude is blocked on the user. These change nothing
+# and push no event. Every other type, including new ones from future builds and a missing
+# type (older builds), counts as "waiting": a false alarm beats a missed one.
+IGNORED_NOTIFICATIONS = {"idle_prompt", "auth_success"}
 TEXT_GAP = 0.8             # at most one "text" event per session this often (MessageDisplay is chatty)
 lock = threading.Lock()
 
@@ -136,7 +136,7 @@ def session_for(payload, now):
 
 def needs_user(p):
     t = p.get("notification_type")
-    return t is None or t in WAITING_NOTIFICATIONS
+    return t not in IGNORED_NOTIFICATIONS
 
 
 def handle_hook(p):
