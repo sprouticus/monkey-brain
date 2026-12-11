@@ -126,6 +126,8 @@ Then have the rest of your script read from `"$input"` instead of stdin. If it a
 
 By default, the pages open **only on your Mac**. They show what Claude is working on, like file names and the start of the commands it runs, and they have no password.
 
+The helper also refuses requests addressed to any other web address (its Host check) and event posts sent by other websites (its Origin and JSON checks), so a web page you visit can't read your activity or send fake events.
+
 To watch from a phone or tablet, run the installer like this instead:
 
 ```

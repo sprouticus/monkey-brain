@@ -13,7 +13,7 @@ Only this Mac can open the pages. Add --lan (or set MONKEYBRAIN_LAN=1) to let
 phones and tablets on the same Wi-Fi open them too. --local-only (or
 MONKEYBRAIN_LOCAL_ONLY=1) still works and wins over --lan.
 """
-import json, os, sys, threading, time
+import ipaddress, json, os, sys, threading, time
 from collections import deque
 from urllib.parse import urlparse, parse_qs
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -327,6 +327,38 @@ def public_state():
     return {"now": now, "sessions": out, "limits": state["limits"]}
 
 
+def host_allowed(value):
+    """True if a Host header (or an Origin's host) names this helper. Refusing
+    other domain names stops DNS rebinding: a web page whose domain is pointed
+    at 127.0.0.1 can't read the API. Rebinding needs a real domain name, so in
+    --lan mode any address written as numbers, and any .local name, is fine."""
+    v = (value or "").strip().lower()
+    if v.startswith("["):                      # [::1] or [::1]:8787
+        name, sep, rest = v[1:].partition("]")
+        if not sep or (rest and not rest.startswith(":")):
+            return False
+        port = rest[1:] if rest else None
+    elif v.count(":") == 1:
+        name, port = v.split(":")
+    elif ":" in v:
+        return False
+    else:
+        name, port = v, None
+    if not name or (port is not None and port != str(PORT)):
+        return False
+    if name in ("127.0.0.1", "localhost", "::1"):
+        return True
+    if LOCAL_ONLY:
+        return False
+    if name.endswith(".local") and len(name) > len(".local"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=HERE, **k)
@@ -350,7 +382,19 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _host_ok(self):
+        if host_allowed(self.headers.get("Host")):
+            return True
+        self.send_error(403)
+        return False
+
+    def do_HEAD(self):
+        if self._host_ok():
+            super().do_HEAD()
+
     def do_GET(self):
+        if not self._host_ok():
+            return
         if self.path.startswith("/api/state"):
             with lock:
                 self._json(200, public_state())
@@ -372,6 +416,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         global dirty
+        if not self._host_ok():
+            return
+        if self.path.startswith(("/hook", "/statusline")):
+            # Browsers add Origin to cross-site POSTs; curl doesn't. And a page can only
+            # send application/json after a CORS preflight, which this helper never answers.
+            origin = self.headers.get("Origin")
+            if origin is not None and not host_allowed(urlparse(origin).netloc):
+                self.send_error(403)
+                return
+            if self.headers.get_content_type() != "application/json":
+                self.send_error(415)
+                return
         try:
             n = int(self.headers.get("Content-Length") or 0)
             payload = json.loads(self.rfile.read(n) or b"{}")
