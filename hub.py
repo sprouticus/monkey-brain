@@ -30,6 +30,9 @@ STALE_WAITING = 30 * 60    # a session "waiting" this long (since it started wai
 # and push no event. Every other type, including new ones from future builds and a missing
 # type (older builds), counts as "waiting": a false alarm beats a missed one.
 IGNORED_NOTIFICATIONS = {"idle_prompt", "auth_success"}
+BG_SHELL_MAX = 10 * 60     # a background shell command counts as "still running" for at most this long
+DEBUG_LOG = os.path.join(HERE, "hook-debug.log")   # one line per hook received; trimmed as it grows
+DEBUG_MAX = 512 * 1024
 TEXT_GAP = 0.8             # at most one "text" event per session this often (MessageDisplay is chatty)
 lock = threading.Lock()
 
@@ -139,9 +142,40 @@ def needs_user(p):
     return t not in IGNORED_NOTIFICATIONS
 
 
+def debug_log(p, now):
+    try:
+        inp = p.get("tool_input") or {}
+        bits = [time.strftime("%H:%M:%S", time.localtime(now)), p.get("hook_event_name", "?"),
+                "sess=" + str(p.get("session_id", ""))[:8]]
+        if p.get("agent_id"):
+            bits.append("agent=" + str(p.get("agent_id"))[:8] + "/" + str(p.get("agent_type", "")))
+        if p.get("tool_name"):
+            bits.append("tool=" + str(p.get("tool_name")))
+        if isinstance(inp, dict) and inp.get("run_in_background"):
+            bits.append("BACKGROUND")
+        if p.get("notification_type"):
+            bits.append("note=" + str(p.get("notification_type")))
+        if os.path.exists(DEBUG_LOG) and os.path.getsize(DEBUG_LOG) > DEBUG_MAX:
+            with open(DEBUG_LOG) as f:
+                keep = f.readlines()[-2000:]
+            with open(DEBUG_LOG, "w") as f:
+                f.writelines(keep)
+        with open(DEBUG_LOG, "a") as f:
+            f.write(" ".join(bits) + "\n")
+    except Exception:
+        pass
+
+
+def background_busy(s, now):
+    """True while helper agents or background shell commands are still running after Claude's turn ended."""
+    s["bg_shells"] = [t for t in s.get("bg_shells", []) if now - t < BG_SHELL_MAX]
+    return bool(s.get("bg_agents")) or bool(s["bg_shells"])
+
+
 def handle_hook(p):
     now = time.time()
     ev = p.get("hook_event_name", "")
+    debug_log(p, now)
     if ev == "Notification" and not needs_user(p):
         return
     s = session_for(p, now)
@@ -157,6 +191,11 @@ def handle_hook(p):
         s.update(state="working", activity="Thinking…")
     elif ev == "PreToolUse":
         s.update(state="working", activity=describe_tool(p.get("tool_name"), p.get("tool_input")))
+        inp = p.get("tool_input") or {}
+        if p.get("tool_name") == "Bash" and isinstance(inp, dict) and inp.get("run_in_background"):
+            s.setdefault("bg_shells", []).append(now)
+        if p.get("tool_name") in ("KillShell", "KillBash", "TaskStop") and s.get("bg_shells"):
+            s["bg_shells"].pop(0)
     elif ev in ("PostToolUse", "PostToolBatch"):
         if s.get("state") == "waiting":
             s["state"] = "working"
@@ -168,14 +207,32 @@ def handle_hook(p):
         msg = p.get("message") or "Waiting for you"
         s.update(state="waiting", activity=short(msg))
     elif ev == "Stop":
-        s.update(state="done", activity="Finished. Your turn.")
-        s["subagents"] = 0
+        if background_busy(s, now):
+            # Claude's reply is done, but helper agents or shell commands are still going.
+            s.update(state="working", activity="Background tasks running")
+        else:
+            s.update(state="done", activity="Finished. Your turn.")
     elif ev == "StopFailure":
         s.update(state="error", activity="Stopped on an error")
     elif ev == "SubagentStart":
-        s["subagents"] = s.get("subagents", 0) + 1
+        aid = str(p.get("agent_id") or now)
+        s.setdefault("bg_agents", [])
+        if aid not in s["bg_agents"]:
+            s["bg_agents"].append(aid)
+        s["subagents"] = len(s["bg_agents"])
+        if s.get("state") == "done":
+            s.update(state="working", activity="Background tasks running")
     elif ev == "SubagentStop":
-        s["subagents"] = max(0, s.get("subagents", 0) - 1)
+        aid = str(p.get("agent_id") or "")
+        ids = s.get("bg_agents", [])
+        if aid in ids:
+            ids.remove(aid)
+        elif ids:
+            ids.pop(0)
+        s["subagents"] = len(ids)
+        if s.get("state") == "working" and s.get("activity") == "Background tasks running" \
+                and not background_busy(s, now):
+            s.update(state="done", activity="Finished. Your turn.")
     elif ev == "SessionEnd":
         s.update(state="ended", activity="Session closed", ended=now)
     elif ev == "MessageDisplay":

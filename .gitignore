@@ -12,3 +12,6 @@ notes/
 
 # Screenshots the desktop app saves here
 Claude outputs/
+
+# Raw hook log the helper writes (for troubleshooting)
+hook-debug.log
