@@ -30,9 +30,9 @@ Open `index.html` in a browser, or visit the GitHub Pages link for this repo if 
 | Mode | What you see |
 |---|---|
 | **Bars** | A classic spectrum analyzer. Different kinds of work hit different parts of the spectrum. |
-| **Scope** | An oscilloscope trace. With more than one project running, each gets its own colored line. |
-| **Warp** | Glowing waveform rings that stream outward into a tunnel, faster and more colorful when Claude is busy. |
-| **Burst** | Abstract fireworks that fill the screen: big overlapping blooms of colored light streaks, like a long-exposure photo. A new prompt sets off three at once, and a finished task sets off a finale. |
+| **Scope** | A bench oscilloscope with a pixel-text readout. One project fills the screen with a single green wave. With more, each gets its own strip, color and tab, and a project that needs you goes flat and amber. |
+| **Warp** | Rings of activity that fly outward from a glowing core, like the grooves of a record. Each kind of work has its own color and dash pattern: long orange arcs for edits, chunky pink blocks for commands, and so on. |
+| **Burst** | A club starburst light. Colored beams sweep through haze and leave pools of light on the floor. Each step lights up a fan of beams, a new prompt lights them all, and a finished task turns them into a rainbow. |
 | **Gate** | A slit-scan "stargate" corridor. A new prompt flips the walls. |
 | **Rain** | Falling green digital rain. Each step Claude takes drops a bright line that spells out what it's doing. |
 | **Radar** | A sweeping radar with six slices, one per kind of work. Each step drops a dot. Side panels list recent steps and live numbers: context used, usage limits, cost and lines changed. |
@@ -43,6 +43,8 @@ When the window is narrow, the mode buttons fold into one menu button. The squar
 
 | | |
 |---|---|
+| ![Scope mode](docs/amp-scope.jpg) | ![Warp mode](docs/amp-warp.jpg) |
+| ![Burst mode](docs/amp-burst.jpg) | ![Gate mode](docs/amp-gate.jpg) |
 | ![Radar mode](docs/amp-radar.jpg) | ![Rain mode](docs/amp-rain.jpg) |
 
 ## Code Arcade
@@ -53,7 +55,7 @@ When the window is narrow, the mode buttons fold into one menu button. The squar
 | **Code Invaders** | Pixel space shooter | Each step sends an invader. More projects level up your ship's weapons. |
 | **Code Pilot** | WWII top-down dogfight | Each project gets its own plane. Each step sends an enemy plane. Helper agents upgrade that plane's guns. |
 | **Code Vortex** | Vector tunnel shooter | Shapes climb the tunnel lanes, one lane pair per kind of work. A new prompt reshapes the tunnel. |
-| **Space Field** | Vector asteroids | Each step drops in an asteroid, colored by kind of work. Commands make the biggest rocks. |
+| **Space Field** | Flat, early home-console asteroid shooter | Each step drops in an asteroid, colored by kind of work. Commands make the biggest rocks. |
 | **Starfighter** | First-person cockpit | Each step warps in a 3D enemy. The red shield arcs show how much of your 5-hour usage limit is left. |
 
 In every game, the shape and color of an enemy tells you what kind of work it stands for (reading, searching, editing, running commands, web lookups, or other tools). A new prompt starts a new wave. A finished task clears the screen. When a project needs your OK, play pauses for that project and the screen says so.
@@ -64,6 +66,7 @@ Click a game, or use the arrow keys and **Enter**, to play. The **◀ GAMES** ta
 |---|---|
 | ![Code Defense](docs/game-defense.jpg) | ![Code Pilot](docs/game-pilot.jpg) |
 | ![Code Vortex](docs/game-vortex.jpg) | ![Starfighter](docs/game-starfighter.jpg) |
+| ![Space Field](docs/game-spacefield.jpg) | ![Code Invaders](docs/game-invaders.jpg) |
 
 ---
 

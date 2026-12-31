@@ -131,8 +131,20 @@ Each page has the same skeleton:
 - **Narrow windows.** At ≤760px, the mode buttons fold into a `#modebtn` dropdown (`.modewrap.open`).
 - **Full screen** is the square `#full` button in the title bar.
 - **What each mode does:**
-  - **scope:** one colored trace per project when more than one is live.
-  - **burst (`fire`):** abstract, screen-filling fireworks, like long-exposure photos. Each bloom is 60 to 130 curving streaks in several colors (styles: chrys, feather, spark, double) that shoot out, droop and fade, placed anywhere and overlapping. **No zoom or rotate**: that is WARP, and Burst must not look like it. No rockets or ground. Brightness is tuned so overlapping blooms don't wash out to white: keep the strong per-frame fade, the stroke alphas and the cap of 6 blooms.
+  - **scope:** a bench oscilloscope.
+    - Text, grid and cursors are square 2 px cells (`SCELL`) on a low-res canvas, matching the LCD's dot size, with no gaps between dots. The waves are smooth full-resolution lines one cell thick. Keep that mix: all-pixel waves looked rough.
+    - One project (or none): one full-screen green wave, with cursors that follow its top and bottom.
+    - Several projects: one strip each (up to 6, fewer on short screens) with a color tab, steps per second and ΔV. A waiting project goes flat amber with a blinking NEEDS YOU.
+    - The status badge is RUN (working), HOLD (a project is waiting) or AUTO (nothing running). Volts and milliseconds are made up, but the readouts measure the drawn wave.
+  - **warp:** activity rings that are born at the core and fly outward, so the center is now and the edge is a little while ago.
+    - Kind of work = color + dash pattern (`WK`). Each project's rings are brightest on its own side of the circle.
+    - Prompt = a pale ring that overtakes the others. Error = a broken red ring. Waiting (with nothing working) = slow amber pulses.
+    - Everything is part of a circle. No radial spikes, wedges or sweeping hand (that's Radar).
+  - **burst (`fire`):** a club starburst light: a ball of lenses throws two-tone beams through haze into a simple 3D room and leaves pools of light on the floor and walls.
+    - A step lights a fan of beams in that kind's color (`SBK`). Each project owns its own beams. Busier = faster spin and more beams lit.
+    - Prompt = every beam, and the ball reverses. Finished = full rainbow. Error = red. Waiting (with nothing working) = slow amber.
+    - **No strobing:** beams always fade in and out.
+    - This is the heaviest mode, so it draws at most 720 px wide and scales up. If it stutters on a tablet, use fewer beams.
   - **gate:** slit-scan corridor. A prompt flips the walls. Palettes change every 20 s.
   - **rain:**
     - Three depth layers of mirrored half-width katakana, drawn from pre-rendered glyph atlases.
@@ -153,7 +165,7 @@ Each page has the same skeleton:
 | `invaders.html` | **Pixel shooter.** One ship that levels up per live project, LV1–LV5: twin shot, spread + shield, side pods, homing missiles. One boss per waiting project. High score stored in `codestorm.hi` (old name, kept). |
 | `pilot.html` | **WWII top-down, Time Pilot style.** One independent plane per project, each in its own color (`PCOLS`). The camera follows the first project's plane, and the others stay within a leash and steer apart. Enemies are tagged with their project and chase that project's plane. Helper agents give **gun upgrades**: twin guns, then a 4-way spread. No wingmen. Sky palette changes on each new prompt. |
 | `vortex.html` | **Tempest-style tunnel.** 12 lanes in 6 kind pairs. A prompt morphs the tunnel shape. Finishing triggers a "superzap" that clears the screen. |
-| `spacefield.html` | **Vector asteroids.** Rock size and color by kind of work. The ship stays between 20% and 88% of screen height. |
+| `spacefield.html` | **Flat asteroids, early home-console style.** Low-res canvas (pixel size = min(viewport)/170), black background, one flat color per thing. No glow, shading, stars or scan lines. Rocks are ragged lumps that don't turn. Rock size and color by kind of work (`KIND` sets the size, `FLAT` the color). Wide block digits: cleared on the left, sector on the right, in a color that changes each sector. The page's HTML text is hidden, and `draw()` reads it and redraws it in pixels. The ship stays between 20% and 88% of screen height. Use original shapes only. |
 | `starfighter.html` | **First-person cockpit**, flat-shaded 3D solids. Red shield arcs show the 5-hour usage limit left (from `/api/state`). |
 
 ## Testing
