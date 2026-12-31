@@ -34,6 +34,8 @@ BG_SHELL_MAX = 10 * 60     # a background shell command counts as "still running
 DEBUG_LOG = os.path.join(HERE, "hook-debug.log")   # one line per hook received; trimmed as it grows
 DEBUG_MAX = 512 * 1024
 TEXT_GAP = 0.8             # at most one "text" event per session this often (MessageDisplay is chatty)
+LATE_GRACE = 3             # hooks run in the background, so some land just after Stop; ignore those (curl gives up at 2 s)
+LATE_EVENTS = {"MessageDisplay", "PostToolUse", "PostToolBatch", "PostToolUseFailure", "PermissionDenied"}
 lock = threading.Lock()
 
 
@@ -180,6 +182,16 @@ def handle_hook(p):
         return
     s = session_for(p, now)
     before = s.get("state")
+    from_agent = bool(p.get("agent_id"))
+    if ev in LATE_EVENTS and not from_agent and now - s.get("stopped_at", 0) < LATE_GRACE:
+        return  # leftover from the turn that just ended, not new work
+    if ev in ("Stop", "StopFailure"):
+        s["stopped_at"] = now
+        s["turn_open"] = False
+    elif ev == "UserPromptSubmit" or (not from_agent and ev in ("PreToolUse", "MessageDisplay")):
+        s["stopped_at"] = 0
+        s["turn_open"] = True
+    unknown_agent = ev == "SubagentStop" and from_agent and str(p["agent_id"]) not in s.get("bg_agents", [])
     if ev == "SessionStart":
         s.update(state="idle", activity="Ready")
         m = p.get("model")
@@ -227,10 +239,12 @@ def handle_hook(p):
         ids = s.get("bg_agents", [])
         if aid in ids:
             ids.remove(aid)
-        elif ids:
+        elif ids and not aid:
             ids.pop(0)
         s["subagents"] = len(ids)
-        if s.get("state") == "working" and s.get("activity") == "Background tasks running" \
+        # A background helper's own steps change the activity text, so go by whether
+        # Claude's turn is over, not by the text.
+        if s.get("state") == "working" and not s.get("turn_open", True) \
                 and not background_busy(s, now):
             s.update(state="done", activity="Finished. Your turn.")
     elif ev == "SessionEnd":
@@ -271,7 +285,7 @@ def handle_hook(p):
         push_event(proj, "error", "Stopped on an error")
     elif ev == "SubagentStart":
         push_event(proj, "agent", "Helper agent started")
-    elif ev == "SubagentStop":
+    elif ev == "SubagentStop" and not unknown_agent:  # Claude Code's own internal helpers stop without ever starting
         push_event(proj, "agentdone", "Helper agent finished")
     elif ev == "SessionStart":
         push_event(proj, "start", "Session started")
